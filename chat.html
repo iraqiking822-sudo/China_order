@@ -3,6 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="الصين بين يديك">
+<meta name="theme-color" content="#0f766e">
 <title>الصين بين يديك</title>
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef1f6;--card:#fff;--text:#1d2433;--mut:#6b7385;--line:#d9deea;--acc:#0f766e;--acct:#fff;--me:#d8f3ee;--them:#fff;color-scheme:light}
@@ -37,6 +44,13 @@ header b{display:block}header small{color:var(--mut);font-size:.78rem}
 .oc small{color:var(--mut)}
 .dot{position:absolute;left:10px;top:10px;background:#dc2626;color:#fff;border-radius:99px;min-width:22px;text-align:center;font-size:.78rem}
 .go{padding:12px;border:0;border-radius:10px;background:var(--acc);color:var(--acct);font:inherit;font-weight:700;cursor:pointer}
+.hero{text-align:center;padding:6px 0 2px}
+.hero img{width:92px;height:92px;border-radius:50%;background:#fff;object-fit:contain;border:1px solid var(--line)}
+.hero h2{margin:8px 0 2px;font-size:1.15rem}.hero p{margin:0;color:var(--mut);font-size:.9rem}
+.seg{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px}
+.seg button{flex:1;padding:10px;border:0;border-radius:9px;background:transparent;color:var(--text);font:inherit;font-weight:700;cursor:pointer}
+.seg button.on{background:var(--acc);color:var(--acct)}
+.fl{display:block;font-weight:600;font-size:.88rem;margin:6px 0 -2px}
 </style>
 </head>
 <body>
@@ -60,7 +74,7 @@ header b{display:block}header small{color:var(--mut);font-size:.78rem}
 </div>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInAnonymously, signInWithEmailAndPassword, signOut, EmailAuthProvider, linkWithCredential } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, onAuthStateChanged, signInAnonymously, signInWithEmailAndPassword, signOut, EmailAuthProvider, linkWithCredential, createUserWithEmailAndPassword, updateProfile } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, doc, addDoc, updateDoc, query, where, orderBy, onSnapshot, getDocs, writeBatch, increment } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 var firebaseConfig = {
@@ -118,6 +132,15 @@ function redraw(force){
   var l = curMsgs.concat(extra);
   if(mode === "adm" && curOrder){ l = [{ from:"s", t:"طلب " + openId + "\n\n" + details(curOrder) }].concat(curMsgs.filter(function(m){ return !m.p || m.img; })); }
   draw(l, force || firstDraw); firstDraw = false;
+  if(mode === "adm" && curOrder && curOrder.data){
+    var bx = $("msgs"), pn = curOrder.data.phone || "", row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;align-self:center";
+    [["📞 اتصال", "tel:" + pn.replace(/\s/g, "")], ["💬 واتساب", "https://wa.me/" + normPhone(pn)]].forEach(function(x){
+      var a = document.createElement("a"); a.className = "chip"; a.style.textDecoration = "none";
+      a.textContent = x[0]; a.href = x[1]; a.target = "_blank"; a.rel = "noopener"; row.appendChild(a);
+    });
+    bx.insertBefore(row, bx.children[1] || null);
+  }
 }
 function chips(arr){
   var c = $("chips"); c.innerHTML = "";
@@ -168,12 +191,15 @@ var IL = 5;
 function say(from, t, img){ log.push({ from:from, t:t, img:img, p:1, ts:Date.now() }); draw(log, true); }
 function defChips(){
   var s = STEPS[i], a = s.opts ? s.opts.slice() : s.opt ? ["تخطي"] : [];
-  if(s.srch) a.push(SRCH); if(i === 0) a.push("🔑 عندي حساب"); return a;
+  if(s.srch) a.push(SRCH); return a;
 }
 function ask(){ var s = STEPS[i]; say("b", typeof s.q === "function" ? s.q() : s.q); chips(defChips()); }
 function startBot(){
   clearSubs(); i = 0; data = {}; items = []; cur = {}; log = []; phase = "bot"; askPw = false; $("in").type = "text";
-  $("bar").style.display = "flex"; $("hs").style.display = "none"; $("hsub").textContent = "متصل الآن"; ask();
+  $("bar").style.display = "flex"; $("hs").style.display = "none"; $("hsub").textContent = "متصل الآن";
+  var pf = profile();
+  if(pf && pf.name){ data.name = pf.name; data.phone = pf.phone; say("b", "أهلاً " + pf.name + " 👋\nنبحث لك عن المنتج ونشحنه لين العراق.\nنبدأ بطلبك:"); i = 2; }
+  ask();
 }
 function setv(k, v){ if(k[0] === "i") cur[k] = v; else data[k] = v; }
 function answer(text, img){
@@ -221,6 +247,7 @@ async function loadMine(){
 }
 function setChatChips(){
   var a = ["➕ طلب جديد"]; if(mine.length > 1) a.push("📋 طلباتي");
+  if("Notification" in window && Notification.permission === "default") a.push("🔔 فعّل التنبيهات");
   a.push(auth.currentUser && auth.currentUser.isAnonymous ? "🔑 دخول" : "🚪 خروج"); chips(a);
 }
 function openCust(id){
@@ -230,7 +257,9 @@ function openCust(id){
     $("hs").textContent = "الشحنة: " + o.status; $("hs").style.display = "block"; $("hsub").textContent = "طلب رقم " + id;
   }));
   unsubs.push(onSnapshot(query(collection(db, "orders", id, "messages"), orderBy("ts")), function(s){
-    curMsgs = s.docs.map(function(d){ return d.data(); }); redraw();
+    var prev = curMsgs.length; curMsgs = s.docs.map(function(d){ return d.data(); });
+    if(prev && curMsgs.length > prev){ var lm = curMsgs[curMsgs.length - 1]; if(lm.from === "a" || lm.from === "s") notify("رد جديد على طلبك", lm.t || "📎 صورة"); }
+    redraw();
   }));
   if(!askPw) setChatChips();
 }
@@ -272,6 +301,57 @@ function loginPanel(){
   [p1, p2, msg, go, back].forEach(function(x){ b.appendChild(x); });
 }
 
+function profile(){
+  var u = auth.currentUser; if(!u || u.isAnonymous) return null;
+  var p = (u.displayName || "").split("|");
+  return { name:p[0] || "", phone:p[1] || (u.email || "").slice(1, (u.email || "").indexOf("@")) };
+}
+function authPanel(tab){
+  clearSubs(); phase = "auth"; $("bar").style.display = "none"; $("chips").innerHTML = ""; $("hs").style.display = "none"; $("hsub").textContent = "تسجيل الدخول";
+  var b = $("msgs"); b.innerHTML = "";
+  var hero = document.createElement("div"); hero.className = "hero";
+  var im = new Image(); im.src = $("lg").src; hero.appendChild(im);
+  var h = document.createElement("h2"); h.textContent = "أهلاً بيك بـ «" + CFG.name + "»"; hero.appendChild(h);
+  var pp = document.createElement("p"); pp.textContent = "نشتري لك من الصين ونشحنه لين العراق"; hero.appendChild(pp);
+  b.appendChild(hero);
+  var seg = document.createElement("div"); seg.className = "seg";
+  [["new", "حساب جديد"], ["login", "عندي حساب"]].forEach(function(x){
+    var t = document.createElement("button"); t.textContent = x[1]; if(x[0] === tab) t.className = "on"; t.onclick = function(){ authPanel(x[0]); }; seg.appendChild(t);
+  });
+  b.appendChild(seg);
+  var note = document.createElement("div"); note.className = "m sys";
+  note.textContent = tab === "new" ? "سجّل حسابك مرة وحدة حتى تنحفظ طلباتك ومحادثاتك، وترجع لها من أي جهاز، وتوصلك ردودنا." : "ادخل برقم هاتفك وكلمة السر.";
+  b.appendChild(note);
+  function lab(t){ var l = document.createElement("label"); l.className = "fl"; l.textContent = t; return l; }
+  var nm = field("مثال: أحمد محمد", "text"), ph = field("07xxxxxxxxx", "tel"), pw = field("6 أحرف أو أكثر", "password");
+  var sh = document.createElement("label"); sh.style.cssText = "display:flex;gap:6px;align-items:center;font-size:.85rem;color:var(--mut)";
+  var cb = document.createElement("input"); cb.type = "checkbox"; cb.onchange = function(){ pw.type = cb.checked ? "text" : "password"; };
+  sh.appendChild(cb); sh.appendChild(document.createTextNode("إظهار كلمة السر"));
+  var msg = document.createElement("div"); msg.style.color = "#dc2626";
+  var go = gbtn(tab === "new" ? "إنشاء الحساب" : "دخول"); go.style.width = "100%";
+  go.onclick = async function(){
+    msg.textContent = "";
+    var n = nm.value.trim(), p = ph.value.trim(), w = pw.value;
+    if(tab === "new" && n.length < 2){ msg.textContent = "اكتب اسمك."; return; }
+    if(!phv(p)){ msg.textContent = "اكتب رقم هاتف صحيح."; return; }
+    if(w.length < 6){ msg.textContent = "كلمة السر لازم 6 أحرف أو أكثر."; return; }
+    go.disabled = true;
+    try{
+      if(tab === "new"){ var c = await createUserWithEmailAndPassword(auth, emailOf(p), w); await updateProfile(c.user, { displayName: n + "|" + p }); }
+      else await signInWithEmailAndPassword(auth, emailOf(p), w);
+      await enterCustomer();
+    }catch(e){
+      go.disabled = false;
+      msg.textContent = e.code === "auth/email-already-in-use" ? "هذا الرقم مسجل من قبل. اضغط «عندي حساب» وادخل."
+        : (e.code === "auth/invalid-credential" || e.code === "auth/wrong-password" || e.code === "auth/user-not-found") ? "الرقم أو كلمة السر غلط."
+        : "صار خطأ (" + (e.code || e.message) + ").";
+    }
+  };
+  var els = tab === "new" ? [lab("الاسم الكامل"), nm, lab("رقم الهاتف (يفضل واتساب)"), ph, lab("كلمة السر"), pw, sh, msg, go]
+                          : [lab("رقم الهاتف"), ph, lab("كلمة السر"), pw, sh, msg, go];
+  els.forEach(function(x){ b.appendChild(x); });
+}
+
 // ===== البحث بالمواقع الصينية =====
 async function srch(site){
   var q = $("in").value.trim();
@@ -298,6 +378,11 @@ async function srch(site){
   say("b", "فتحت لك نتائج «" + kw + "» على " + site + ". انسخ رابط المنتج وارجع الصقه هنا 👇");
 }
 function onChip(x){
+  if(x === "🔔 فعّل التنبيهات"){
+    if("Notification" in window) Notification.requestPermission().then(function(){ if(mode === "adm"){ if(openId) chips([]); else permChip(); } else setChatChips(); });
+    return;
+  }
+  if(mode === "adm" && x.indexOf("🔔 نبّه") === 0){ waNotify(); return; }
   if(askPw && x === "تخطي الحساب"){
     askPw = false; $("in").type = "text";
     extra.push({ from:"s", t:"تمام. المحادثة تبقى محفوظة بهذا الجهاز فقط.", ts:0 }); setChatChips(); redraw(true); return;
@@ -330,14 +415,16 @@ function admGate(){
   [e1, p, msg, g].forEach(function(x){ b.appendChild(x); });
 }
 function admList(){
-  clearSubs(); openId = null; $("bk").style.display = "none"; $("sel").style.display = "none"; $("chips").innerHTML = ""; $("bar").style.display = "none"; $("hsub").textContent = "لوحة التحكم";
+  clearSubs(); openId = null; admPrev = null; $("bk").style.display = "none"; $("sel").style.display = "none"; permChip(); $("bar").style.display = "none"; $("hsub").textContent = "لوحة التحكم";
   unsubs.push(onSnapshot(query(collection(db, "orders"), orderBy("updatedAt", "desc")), function(s){
+    var tot = 0; s.docs.forEach(function(d){ tot += d.data().ua || 0; });
+    if(admPrev !== null && tot > admPrev) notify("📩 رسالة جديدة", "عندك طلب أو رسالة جديدة"); admPrev = tot;
     var box = $("msgs"); box.innerHTML = "";
     if(s.empty){ box.appendChild(bub({ from:"s", t:"ما في طلبات بعد." })); return; }
     s.docs.forEach(function(d){
       var o = d.data(), b = document.createElement("button"); b.className = "oc";
       var h = document.createElement("b"), sm = document.createElement("small");
-      h.textContent = o.name + " • " + o.gov; sm.textContent = o.status + " — " + String(o.last || "").slice(0, 60);
+      h.textContent = o.name + " • " + o.gov + (o.data && o.data.phone ? " • 📞 " + o.data.phone : ""); sm.textContent = o.status + " — " + String(o.last || "").slice(0, 60);
       b.appendChild(h); b.appendChild(document.createElement("br")); b.appendChild(sm);
       if(o.ua){ var dt = document.createElement("span"); dt.className = "dot"; dt.textContent = o.ua; b.appendChild(dt); }
       b.onclick = function(){ openT(d.id); }; box.appendChild(b);
@@ -348,10 +435,12 @@ function openT(id){
   clearSubs(); openId = id; $("bk").style.display = "block"; $("bar").style.display = "flex"; $("sel").style.display = "block";
   updateDoc(doc(db, "orders", id), { ua:0 });
   unsubs.push(onSnapshot(doc(db, "orders", id), function(s){
-    var o = s.data(); if(!o) return; curOrder = o; $("hsub").textContent = o.name; $("sel").value = o.status; redraw();
+    var o = s.data(); if(!o) return; curOrder = o; $("hsub").textContent = o.name + (o.data && o.data.phone ? " • " + o.data.phone : ""); $("sel").value = o.status; redraw();
   }));
   unsubs.push(onSnapshot(query(collection(db, "orders", id, "messages"), orderBy("ts")), function(s){
-    curMsgs = s.docs.map(function(d){ return d.data(); }); redraw();
+    var prev = curMsgs.length; curMsgs = s.docs.map(function(d){ return d.data(); });
+    if(prev && curMsgs.length > prev && curMsgs[curMsgs.length - 1].from === "c") notify("رسالة جديدة من الزبون", curMsgs[curMsgs.length - 1].t || "📎 صورة");
+    redraw();
   }));
 }
 
@@ -362,6 +451,7 @@ async function route(t, img){
     try{
       await addDoc(collection(db, "orders", openId, "messages"), { from:"a", t:t || "", img:img || null, ts:now });
       await updateDoc(doc(db, "orders", openId), { updatedAt:now, last:t || "📎 صورة" });
+      chips(["🔔 نبّه الزبون بواتساب"]);
     }catch(e){ alert("ما انرسلت: " + (e.code || e.message)); }
     return;
   }
@@ -383,6 +473,7 @@ $("sel").onchange = async function(){
   try{
     await updateDoc(doc(db, "orders", openId), { status:st, updatedAt:now, last:"📦 " + st });
     await addDoc(collection(db, "orders", openId, "messages"), { from:"s", t:"📦 حالة شحنتك صارت: " + st, ts:now });
+    chips(["🔔 نبّه الزبون بواتساب"]);
   }catch(e){ alert("ما انحفظت الحالة: " + (e.code || e.message)); }
 };
 STAT.forEach(function(s){ var o = document.createElement("option"); o.textContent = s; $("sel").appendChild(o); });
@@ -398,8 +489,9 @@ window.addEventListener("hashchange", function(){ location.reload(); });
       if(u && !u.isAnonymous && u.email === ADMIN_EMAIL) admList(); else admGate();
       return;
     }
-    if(!auth.currentUser) await signInAnonymously(auth);
-    await enterCustomer();
+    var cu = auth.currentUser;
+    if(cu && cu.isAnonymous){ await signOut(auth); cu = null; }
+    if(cu) await enterCustomer(); else authPanel("new");
   }catch(e){
     $("msgs").innerHTML = ""; $("msgs").appendChild(bub({ from:"s", t:"تعذر الاتصال بالخادم (" + (e.code || e.message) + "). حدّث الصفحة وحاول مرة ثانية." }));
   }
