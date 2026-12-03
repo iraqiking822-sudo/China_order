@@ -352,6 +352,29 @@ function authPanel(tab){
   els.forEach(function(x){ b.appendChild(x); });
 }
 
+var admPrev = null, actx = null;
+function beep(){
+  try{
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    var o = actx.createOscillator(), g = actx.createGain(); o.connect(g); g.connect(actx.destination);
+    o.frequency.value = 880; g.gain.value = 0.08; o.start(); o.stop(actx.currentTime + 0.18);
+  }catch(e){}
+}
+function notify(title, body){
+  try{
+    if(!document.hidden) return;
+    beep(); document.title = "🔔 " + title;
+    if("Notification" in window && Notification.permission === "granted") new Notification(title, { body:body, icon:"icon-192.png" });
+  }catch(e){}
+}
+document.addEventListener("visibilitychange", function(){ if(!document.hidden) document.title = CFG.name; });
+function permChip(){ chips("Notification" in window && Notification.permission === "default" ? ["🔔 فعّل التنبيهات"] : []); }
+function waNotify(){
+  if(!curOrder || !curOrder.data) return;
+  var txt = "أهلاً " + curOrder.data.name + " 👋\nوصلك رد جديد على طلبك رقم " + openId + " من «" + CFG.name + "».\nافتح الموقع لتشوفه:\n" + location.origin + location.pathname;
+  window.open("https://wa.me/" + normPhone(curOrder.data.phone) + "?text=" + encodeURIComponent(txt), "_blank");
+}
+
 // ===== البحث بالمواقع الصينية =====
 async function srch(site){
   var q = $("in").value.trim();
