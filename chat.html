@@ -51,6 +51,14 @@ header b{display:block}header small{color:var(--mut);font-size:.78rem}
 .seg button{flex:1;padding:10px;border:0;border-radius:9px;background:transparent;color:var(--text);font:inherit;font-weight:700;cursor:pointer}
 .seg button.on{background:var(--acc);color:var(--acct)}
 .fl{display:block;font-weight:600;font-size:.88rem;margin:6px 0 -2px}
+.big{display:flex;gap:14px;align-items:center;width:100%;text-align:right;padding:18px 16px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--text);font:inherit;cursor:pointer}
+.big .ic{font-size:2.1rem}.big b{display:block;font-size:1.05rem;margin-bottom:2px}.big small{color:var(--mut);line-height:1.5}
+.prog{height:6px;background:var(--line);border-radius:99px;margin-top:8px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--acc)}
+#tools{display:none;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line);max-height:46vh;overflow-y:auto}
+.tl{display:flex;gap:8px;flex-wrap:wrap}
+.tl input,.tl select{flex:1;min-width:92px;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:.88rem}
+.fin{font-size:.85rem}
 </style>
 </head>
 <body>
@@ -63,6 +71,7 @@ header b{display:block}header small{color:var(--mut);font-size:.78rem}
     <select id="sel"></select>
   </header>
   <div id="demo">نسخة تجريبية: الطلبات تنحفظ بهذا الجهاز فقط ولا توصل للمتجر لين نربط قاعدة البيانات.</div>
+  <div id="tools"></div>
   <div id="msgs"></div>
   <div id="chips"></div>
   <div id="bar">
@@ -74,8 +83,8 @@ header b{display:block}header small{color:var(--mut);font-size:.78rem}
 </div>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInAnonymously, signInWithEmailAndPassword, signOut, EmailAuthProvider, linkWithCredential, createUserWithEmailAndPassword, updateProfile } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, doc, addDoc, updateDoc, query, where, orderBy, onSnapshot, getDocs, writeBatch, increment } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword, updateProfile } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, doc, addDoc, setDoc, updateDoc, query, where, orderBy, onSnapshot, getDocs, writeBatch, increment, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 var firebaseConfig = {
   apiKey: "AIzaSyC54uT0oYvuaviwHXIl22epkLrP9CjCCt4",
@@ -85,24 +94,37 @@ var firebaseConfig = {
   messagingSenderId: "633203535659",
   appId: "1:633203535659:web:181961f7c618974ce65f6e"
 };
-var ADMIN_EMAIL = "aboalhassnfh200114@yahoo.com"; // إيميل المدير (نفس الموجود بقواعد Firestore)
+var ADMIN_EMAIL = "aboalhassnfh200114@yahoo.com";
 var app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
 
 var CFG = { name: "الصين بين يديك" };
+var TG_TOKEN = "9259451892:AAGgnxYP8Z7RvRNgH9t6y6P1bEUHsQw0naI", TG_CHAT = "563061677";
+var QUICK = [
+  "أهلاً بيك، شلون أخدمك؟",
+  "تم استلام طلبك وجاري مراجعته، نرجع لك بأقرب وقت.",
+  "نحتاج منك رابط المنتج أو صورة أوضح وتفاصيل أكثر (القياس واللون).",
+  "السعر واصل للعراق: __ دولار (شامل الشحن). تريد نثبت الطلب؟",
+  "لتثبيت الطلب يلزم عربون 25% بوصل استلام بموقعنا (بغداد - الشيخ عمر).",
+  "تم شراء بضاعتك من الصين وجاري شحنها.",
+  "وصلت بضاعتك لبغداد، تواصل وياه لتستلمها."
+];
 var GOVS = "بغداد,البصرة,نينوى,أربيل,السليمانية,دهوك,كركوك,الأنبار,ديالى,صلاح الدين,بابل,كربلاء,النجف,القادسية,واسط,ميسان,ذي قار,المثنى".split(",");
 var STAT = ["قيد المراجعة","قيد الشراء","تم الشراء","مشحون جوي ✈️","مشحون بحري 🚢","وصل بغداد","تم التسليم","ملغي"];
+var STAGE = [0, 1, 2, 3, 3, 4, 5];
 var TERMS = [
   "نبحث لك عن المنتج ونتسوق لك من كل مكان في الصين، ونفحص الطلب ثم نشحنه إلى العراق، والعمولة 3% من مبلغ البضاعة فقط.",
   "بعد التأكد من كل التفاصيل والاتفاق، يتم تسليم عربون 25% ويدفع بوصل استلام وفي موقعنا حصراً (بغداد - الشيخ عمر)، ومباشرةً تُشحن البضاعة من الصين.",
   "يُسلَّم باقي المبلغ مباشرةً عند استلام البضاعة من الشركة، وبخلاف ذلك لا يتم تسليم البضاعة."
 ];
 var $ = function(id){ return document.getElementById(id); };
-var mode = "cust", phase = "bot", myId = null, openId = null, askPw = false, lastPhone = "", firstDraw = true;
-var i = 0, data = {}, items = [], cur = {}, log = [], curMsgs = [], extra = [], unsubs = [], mine = [], curOrder = null;
+var mode = "cust", phase = "home", myId = null, openId = null, openCol = "orders", openKind = "orders", firstDraw = true, backFn = null;
+var i = 0, data = {}, items = [], cur = {}, log = [], curMsgs = [], extra = [], unsubs = [], mine = [], curOrder = null, curInfo = null;
+var admTab = "orders", ordDocs = [], inqDocs = [], ordOk = false, inqOk = false, admPrev = null, actx = null, admQ = "", admSt = "", tabBtns = [], stSel = null, finEls = null, seenTs = -1, lastSeenAt = 0, knownSeen = 0, seenMark = 0, admMark = 0, knownAdmSeen = 0;
 
 function normPhone(p){ var d = String(p).replace(/\D/g, ""); if(d.indexOf("00") === 0) d = d.slice(2); if(d.indexOf("964") === 0) return d; if(d[0] === "0") d = d.slice(1); return "964" + d; }
 function emailOf(p){ return "p" + normPhone(p) + "@china-order.app"; }
-function clearSubs(){ unsubs.forEach(function(f){ f(); }); unsubs = []; curMsgs = []; extra = []; curOrder = null; firstDraw = true; }
+function clearSubs(){ unsubs.forEach(function(f){ f(); }); unsubs = []; curMsgs = []; extra = []; curOrder = null; curInfo = null; firstDraw = true; var tl = $("tools"); tl.style.display = "none"; tl.innerHTML = ""; finEls = null; seenTs = -1; lastSeenAt = 0; knownSeen = 0; seenMark = 0; admMark = 0; knownAdmSeen = 0; }
+function setBack(fn){ backFn = fn; $("bk").style.display = fn ? "block" : "none"; }
 function compress(file){
   return new Promise(function(res){
     var im = new Image(), u = URL.createObjectURL(file);
@@ -116,38 +138,35 @@ function compress(file){
     im.src = u;
   });
 }
+function addText(d, t){
+  var re = /((?:https?:\/\/|www\.)[^\s]+)/gi, last = 0, m;
+  while((m = re.exec(t))){
+    var url = m[1].replace(/[.,;:!?)\]،؟]+$/, "");
+    if(m.index > last) d.appendChild(document.createTextNode(t.slice(last, m.index)));
+    var a = document.createElement("a"); a.textContent = url; a.href = /^www\./i.test(url) ? "https://" + url : url;
+    a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.style.cssText = "color:var(--acc);text-decoration:underline;word-break:break-all;unicode-bidi:plaintext";
+    d.appendChild(a); last = m.index + url.length; re.lastIndex = last;
+  }
+  if(last < t.length) d.appendChild(document.createTextNode(t.slice(last)));
+}
 function bub(m){
   var d = document.createElement("div"), mineB = mode === "adm" ? m.from === "a" : m.from === "c";
   d.className = "m " + (m.from === "s" ? "sys" : mineB ? "me" : "");
-  if(m.t) d.appendChild(document.createTextNode(m.t));
+  if(m.t) addText(d, m.t);
   if(m.img){ var im = new Image(); im.src = m.img; d.appendChild(im); }
+  if(m.from !== "s" && m.ts > 1e12 && seenTs >= 0){
+    var tm = document.createElement("div"), seen = mineB && m.ts <= seenTs;
+    tm.style.cssText = "font-size:.7rem;opacity:.8;margin-top:2px;text-align:left;direction:ltr" + (seen ? ";color:#2563eb;font-weight:700" : "");
+    tm.textContent = new Date(m.ts).toLocaleTimeString("ar-IQ", { hour:"2-digit", minute:"2-digit" }) + (mineB ? (seen ? " ✓✓" : " ✓") : "");
+    d.appendChild(tm);
+  }
   return d;
 }
 function draw(list, force){
   var box = $("msgs"), keep = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
   box.innerHTML = ""; list.forEach(function(m){ box.appendChild(bub(m)); });
   if(force || keep) box.scrollTop = box.scrollHeight;
-}
-function redraw(force){
-  var l = curMsgs.concat(extra);
-  if(mode === "adm" && curOrder){ l = [{ from:"s", t:"طلب " + openId + "\n\n" + details(curOrder) }].concat(curMsgs.filter(function(m){ return !m.p || m.img; })); }
-  draw(l, force || firstDraw); firstDraw = false;
-  if(mode === "adm" && curOrder && curOrder.data){
-    var bx = $("msgs"), pn = curOrder.data.phone || "", row = document.createElement("div");
-    row.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;align-self:center";
-    [["📞 اتصال", "tel:" + pn.replace(/\s/g, "")], ["💬 واتساب", "https://wa.me/" + normPhone(pn)]].forEach(function(x){
-      var a = document.createElement("a"); a.className = "chip"; a.style.textDecoration = "none";
-      a.textContent = x[0]; a.href = x[1]; a.target = "_blank"; a.rel = "noopener"; row.appendChild(a);
-    });
-    bx.insertBefore(row, bx.children[1] || null);
-  }
-}
-function chips(arr){
-  var c = $("chips"); c.innerHTML = "";
-  arr.forEach(function(x){
-    var b = document.createElement("button"); b.className = "chip"; b.textContent = x;
-    b.onclick = function(){ onChip(x); }; c.appendChild(b);
-  });
 }
 function details(o){
   var d = o.data, L = ["👤 " + d.name, "📞 " + d.phone + (d.phone2 ? " / " + d.phone2 : ""), "📍 " + d.gov + " - " + d.address, ""];
@@ -159,18 +178,194 @@ function details(o){
   L.push("", "🚚 " + d.ship); if(d.note) L.push("ملاحظات: " + d.note);
   return L.join("\n");
 }
+function redraw(force){
+  var l = phase === "inq" ? extra.concat(curMsgs) : curMsgs.concat(extra);
+  if(mode === "adm"){
+    if(!curInfo) return;
+    var head = openKind === "inq" ? "💬 استفسار من " + curInfo.name + "\n📞 " + curInfo.phone : (curOrder ? "طلب " + openId + "\n\n" + details(curOrder) : "");
+    l = [{ from:"s", t:"🕒 آخر دخول للزبون: " + ago(lastSeenAt) + "\n\n" + head }].concat(curMsgs.filter(function(m){ return openKind === "inq" || !m.p || m.img; }));
+  }
+  draw(l, force || firstDraw); firstDraw = false;
+  if(mode === "adm" && curInfo){
+    var bx = $("msgs"), pn = curInfo.phone || "", row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;align-self:center";
+    [["📞 اتصال", "tel:" + pn.replace(/\s/g, "")], ["💬 واتساب", "https://wa.me/" + normPhone(pn)]].forEach(function(x){
+      var a = document.createElement("a"); a.className = "chip"; a.style.textDecoration = "none";
+      a.textContent = x[0]; a.href = x[1]; a.target = "_blank"; a.rel = "noopener"; row.appendChild(a);
+    });
+    var del = document.createElement("button"); del.className = "chip"; del.textContent = openKind === "inq" ? "🗑️ حذف الاستفسار" : "🗑️ حذف الطلب";
+    del.style.cssText = "border-color:#dc2626;color:#dc2626"; del.onclick = function(){ deleteOrder(openId, openCol); }; row.appendChild(del);
+    bx.insertBefore(row, bx.children[1] || null);
+  }
+}
+function chips(arr){
+  var c = $("chips"); c.innerHTML = "";
+  arr.forEach(function(x){
+    var b = document.createElement("button"); b.className = "chip"; b.textContent = x;
+    b.onclick = function(){ onChip(x); }; c.appendChild(b);
+  });
+}
 function field(ph, type){
   var p = document.createElement("input"); p.type = type; p.placeholder = ph;
   p.style.cssText = "padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);font:inherit";
   return p;
 }
 function gbtn(t, cls){ var b = document.createElement("button"); b.className = cls || "go"; b.textContent = t; return b; }
+function permOn(){ return "Notification" in window && Notification.permission === "default"; }
+function ago(ts){
+  if(!ts) return "غير معروف";
+  var m = Math.floor((Date.now() - ts) / 60000);
+  if(m < 2) return "🟢 متصل الآن";
+  if(m < 60) return "قبل " + m + " دقيقة";
+  var h = Math.floor(m / 60); if(h < 24) return "قبل " + h + " ساعة";
+  var d = new Date(ts); return d.toLocaleDateString("ar-IQ") + " " + d.toLocaleTimeString("ar-IQ", { hour:"2-digit", minute:"2-digit" });
+}
+function touch(){
+  var u = auth.currentUser; if(mode !== "cust" || !u || document.hidden) return;
+  var pf = profile() || { name:"", phone:"" };
+  setDoc(doc(db, "users", u.uid), { name:pf.name, phone:pf.phone, lastSeen:Date.now() }, { merge:true }).catch(function(){});
+}
+function markSeen(col, id){
+  if(document.hidden || !id) return;
+  var last = 0; curMsgs.forEach(function(m){ if(m.from !== "c" && m.ts > last) last = m.ts; });
+  if(last && last > knownSeen && last > seenMark){ seenMark = last; updateDoc(doc(db, col, id), { custSeen:Math.max(Date.now(), last) }).catch(function(){}); }
+}
+function markAdmSeen(){
+  if(document.hidden || !openId) return;
+  var last = 0; curMsgs.forEach(function(m){ if(m.from === "c" && m.ts > last) last = m.ts; });
+  if(last && last > knownAdmSeen && last > admMark){ admMark = last; updateDoc(doc(db, openCol, openId), { admSeen:Math.max(Date.now(), last), ua:0 }).catch(function(){}); }
+}
+function threadChips(){ chips(QUICK.concat(["🔔 نبّه الزبون بواتساب"])); }
+function tg(text){
+  try{ var fd = new FormData(); fd.append("chat_id", TG_CHAT); fd.append("text", text);
+    fetch("https://api.telegram.org/bot" + TG_TOKEN + "/sendMessage", { method:"POST", body:fd }).catch(function(){}); }catch(e){}
+}
+function tgMsg(where, t){ var pf = profile() || { name:"" }; tg("💬 رسالة من " + pf.name + " (" + where + "):\n" + (t || "📎 صورة") + "\n\n" + location.origin + location.pathname + "#admin"); }
+function prodLine(o){ var it = (o.items && o.items[0]) || null; if(!it) return "—"; return String(it.ilink || "").slice(0, 60) + (o.items.length > 1 ? " (+" + (o.items.length - 1) + " بضاعة)" : ""); }
+function custCard(o){
+  var t = $("tools"); t.innerHTML = ""; t.style.display = "block";
+  var a = document.createElement("div"); a.style.fontWeight = "700"; a.textContent = "الحالة: " + o.status; t.appendChild(a); t.appendChild(progress(o.status));
+  var lines = [];
+  if(o.total) lines.push("💰 المبلغ الكلي: " + o.total + "$ • العربون: " + (o.deposit || 0) + "$ • المتبقي: " + (o.total - (o.deposit || 0)) + "$");
+  if(o.tracking) lines.push("🔎 رقم التتبع: " + o.tracking);
+  if(lines.length){ var d = document.createElement("div"); d.className = "fin"; d.style.cssText = "margin-top:6px;white-space:pre-wrap"; addText(d, lines.join("\n")); t.appendChild(d); }
+}
+function permChip(){ chips(permOn() ? ["🔔 فعّل التنبيهات"] : []); }
+function refreshChips(){
+  if(mode === "adm"){ if(openId) threadChips(); else permChip(); }
+  else if(phase === "home") homeChips();
+  else if(phase === "chat") setChatChips();
+  else if(phase === "inq") permChip();
+  else if(phase === "bot") chips(defChips());
+  else chips([]);
+}
+function profile(){
+  var u = auth.currentUser; if(!u) return null;
+  var p = (u.displayName || "").split("|");
+  return { name:p[0] || "", phone:p[1] || (u.email || "").slice(1, (u.email || "").indexOf("@")) };
+}
 
-// ===== دردشة الزبون الموجّهة =====
+// ===== الصفحة الرئيسية للزبون =====
+function homeChips(){ var a = ["🚪 خروج"]; if(permOn()) a.push("🔔 فعّل التنبيهات"); chips(a); }
+function home(){
+  clearSubs(); phase = "home"; setBack(null); var pf = profile() || { name:"" };
+  $("bar").style.display = "none"; $("hs").style.display = "none"; $("sel").style.display = "none"; $("hsub").textContent = "أهلاً " + pf.name;
+  var b = $("msgs"); b.innerHTML = "";
+  var hero = document.createElement("div"); hero.className = "hero";
+  var h = document.createElement("h2"); h.textContent = "أهلاً " + pf.name + " 👋"; hero.appendChild(h);
+  var pp = document.createElement("p"); pp.textContent = "شنو تريد تسوي؟"; hero.appendChild(pp); b.appendChild(hero);
+  [["💬", "استفسار عن منتج وسعره وشحنه", "اسألنا عن أي منتج وسعره واصل للعراق وتكلفة النقل، وراسلنا بالصور والروابط.", openInquiry],
+   ["📦", "تثبيت طلب وتتبعه", "ثبّت طلبك وتابع حالته ومراحله لين يوصلك.", ordersHome]].forEach(function(x){
+    var c = document.createElement("button"); c.className = "big";
+    var ic = document.createElement("span"); ic.className = "ic"; ic.textContent = x[0];
+    var tx = document.createElement("span"), t = document.createElement("b"), s = document.createElement("small");
+    t.textContent = x[1]; s.textContent = x[2]; tx.appendChild(t); tx.appendChild(s); c.appendChild(ic); c.appendChild(tx);
+    c.onclick = x[3]; b.appendChild(c);
+  });
+  homeChips(); touch();
+}
+async function enterCustomer(){ home(); }
+
+// ===== الاستفسارات =====
+function openInquiry(){
+  clearSubs(); phase = "inq"; setBack(home); var u = auth.currentUser;
+  $("bar").style.display = "flex"; $("hs").style.display = "none"; $("sel").style.display = "none"; $("hsub").textContent = "استفسار عن منتج وسعره وشحنه";
+  extra = [{ from:"s", t:"اكتب سؤالك عن المنتج وسعره وشحنه للعراق، وارسل رابط المنتج أو صورته، وراح نرد عليك هنا.", ts:0 }];
+  unsubs.push(onSnapshot(doc(db, "inquiries", u.uid), function(s){ var o = s.data() || {}; seenTs = o.admSeen || 0; knownSeen = o.custSeen || 0; redraw(); }, function(){}));
+  unsubs.push(onSnapshot(query(collection(db, "inquiries", u.uid, "messages"), orderBy("ts")), function(s){
+    var prev = curMsgs.length; curMsgs = s.docs.map(function(d){ return d.data(); });
+    if(prev && curMsgs.length > prev && curMsgs[curMsgs.length - 1].from === "a") notify("رد جديد على استفسارك", curMsgs[curMsgs.length - 1].t || "📎 صورة");
+    redraw(); markSeen("inquiries", u.uid);
+  }, function(e){ extra.push({ from:"s", t:"تعذر تحميل المحادثة (" + (e.code || e.message) + ")", ts:0 }); redraw(true); }));
+  permChip(); touch(); redraw(true);
+}
+async function sendInq(t, img){
+  var u = auth.currentUser, pf = profile() || { name:"", phone:"" }, now = Date.now();
+  try{
+    await setDoc(doc(db, "inquiries", u.uid), { uid:u.uid, name:pf.name, phone:pf.phone, updatedAt:now, last:t || "📎 صورة", ua:increment(1) }, { merge:true });
+    await addDoc(collection(db, "inquiries", u.uid, "messages"), { from:"c", t:t || "", img:img || null, ts:now });
+    tgMsg("استفسار", t);
+  }catch(e){ alert("ما انرسلت الرسالة: " + (e.code || e.message)); }
+}
+
+// ===== الطلبات =====
+function progress(status){
+  var w = document.createElement("div"); w.className = "prog", bar = document.createElement("i"), idx = STAT.indexOf(status);
+  if(status === "ملغي"){ bar.style.width = "100%"; bar.style.background = "#dc2626"; }
+  else bar.style.width = Math.round((STAGE[Math.max(idx, 0)] || 0) / 5 * 100) + "%";
+  w.appendChild(bar); return w;
+}
+async function loadMine(){
+  var u = auth.currentUser; if(!u) return [];
+  var s = await getDocs(query(collection(db, "orders"), where("ownerUid", "==", u.uid)));
+  return s.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; }).sort(function(a, b){ return b.updatedAt - a.updatedAt; });
+}
+async function ordersHome(){
+  clearSubs(); phase = "orders"; setBack(home); chips([]);
+  $("bar").style.display = "none"; $("hs").style.display = "none"; $("sel").style.display = "none"; $("hsub").textContent = "طلباتي";
+  var b = $("msgs"); b.innerHTML = "";
+  var nb = gbtn("➕ تثبيت طلب جديد"); nb.style.width = "100%"; nb.onclick = startBot; b.appendChild(nb);
+  var ld = bub({ from:"s", t:"جاري تحميل طلباتك..." }); b.appendChild(ld);
+  try{ mine = await loadMine(); }catch(e){ ld.textContent = "تعذر تحميل الطلبات (" + (e.code || e.message) + ")"; return; }
+  if(phase !== "orders") return;
+  ld.remove();
+  if(!mine.length){ b.appendChild(bub({ from:"s", t:"ما عندك طلبات بعد. اضغط «تثبيت طلب جديد» لتبدأ." })); return; }
+  mine.forEach(function(o){
+    var c = document.createElement("button"); c.className = "oc";
+    var h = document.createElement("b"), s = document.createElement("small");
+    h.textContent = "طلب رقم " + o.id + " • " + new Date(o.createdAt).toLocaleDateString("ar-IQ"); s.style.whiteSpace = "pre-wrap"; s.textContent = prodLine(o) + "\nالحالة: " + o.status + (o.total ? " • المتبقي: " + (o.total - (o.deposit || 0)) + "$" : "");
+    c.appendChild(h); c.appendChild(document.createElement("br")); c.appendChild(s); c.appendChild(progress(o.status));
+    c.onclick = function(){ openCust(o.id); }; b.appendChild(c);
+  });
+}
+function setChatChips(){ var a = ["➕ طلب جديد"]; if(permOn()) a.push("🔔 فعّل التنبيهات"); chips(a); }
+function openCust(id){
+  clearSubs(); myId = id; phase = "chat"; setBack(ordersHome); $("bar").style.display = "flex"; $("sel").style.display = "none";
+  unsubs.push(onSnapshot(doc(db, "orders", id), function(s){
+    var o = s.data(); if(!o) return;
+    $("hs").textContent = "الشحنة: " + o.status; $("hs").style.display = "block"; $("hsub").textContent = "طلب رقم " + id; custCard(o); seenTs = o.admSeen || 0; knownSeen = o.custSeen || 0; redraw();
+  }));
+  unsubs.push(onSnapshot(query(collection(db, "orders", id, "messages"), orderBy("ts")), function(s){
+    var prev = curMsgs.length; curMsgs = s.docs.map(function(d){ return d.data(); });
+    if(prev && curMsgs.length > prev){ var lm = curMsgs[curMsgs.length - 1]; if(lm.from === "a" || lm.from === "s") notify("رد جديد على طلبك", lm.t || "📎 صورة"); }
+    redraw(); markSeen("orders", id);
+  }));
+  setChatChips(); touch();
+}
+async function sendCust(t, img){
+  try{
+    var now = Date.now();
+    await addDoc(collection(db, "orders", myId, "messages"), { from:"c", t:t || "", img:img || null, ts:now });
+    await updateDoc(doc(db, "orders", myId), { updatedAt:now, ua:increment(1), last:t || "📎 صورة" });
+    tgMsg("طلب " + myId, t);
+  }catch(e){ alert("ما انرسلت الرسالة: " + (e.code || e.message)); }
+}
+
+// ===== تثبيت الطلب (الأسئلة الموجّهة) =====
 function phv(t){ return /^[0-9+\s-]{8,16}$/.test(t); }
 var SRCH = "🔎 ابحث بالمواقع الصينية";
 var STEPS = [
-  { k:"name", q:"أهلاً بيك بـ «الصين بين يديك» 👋\nنبحث لك عن المنتج ونشحنه لين العراق.\nشنو اسمك الكامل؟", v:function(t){ return t.length > 1; } },
+  { k:"name", q:"شنو اسمك الكامل؟", v:function(t){ return t.length > 1; } },
   { k:"phone", q:"رقم هاتفك؟ (يفضل رقم واتساب)", v:phv, e:"اكتب رقم هاتف صحيح 📞" },
   { k:"phone2", q:"رقم هاتف ثاني احتياطي؟ (اختياري)", opt:1, v:phv, e:"الرقم غير صحيح، أو اضغط تخطي" },
   { k:"gov", q:"من أي محافظة؟", opts:GOVS },
@@ -195,10 +390,10 @@ function defChips(){
 }
 function ask(){ var s = STEPS[i]; say("b", typeof s.q === "function" ? s.q() : s.q); chips(defChips()); }
 function startBot(){
-  clearSubs(); i = 0; data = {}; items = []; cur = {}; log = []; phase = "bot"; askPw = false; $("in").type = "text";
-  $("bar").style.display = "flex"; $("hs").style.display = "none"; $("hsub").textContent = "متصل الآن";
+  clearSubs(); i = 0; data = {}; items = []; cur = {}; log = []; phase = "bot"; setBack(ordersHome);
+  $("bar").style.display = "flex"; $("hs").style.display = "none"; $("sel").style.display = "none"; $("hsub").textContent = "تثبيت طلب جديد";
   var pf = profile();
-  if(pf && pf.name){ data.name = pf.name; data.phone = pf.phone; say("b", "أهلاً " + pf.name + " 👋\nنبحث لك عن المنتج ونشحنه لين العراق.\nنبدأ بطلبك:"); i = 2; }
+  if(pf && pf.name){ data.name = pf.name; data.phone = pf.phone; say("b", "أهلاً " + pf.name + " 👋\nنبدأ بطلبك، جاوب على الأسئلة وحدة وحدة:"); i = 2; }
   ask();
 }
 function setv(k, v){ if(k[0] === "i") cur[k] = v; else data[k] = v; }
@@ -232,82 +427,14 @@ async function submit(){
     log.forEach(function(m, n){ b.set(doc(collection(oref, "messages")), { from:m.from, t:m.t || "", img:m.img || null, p:1, ts:now + n }); });
     b.set(doc(collection(oref, "messages")), { from:"s", t:"✅ تم ارسال الطلب بنجاح\nسيتم الرد عليك بأسرع وقت.\nرقم طلبك: " + id + "\nتقدر تكمل الكتابة هنا وترسل صور 📎", ts:now + log.length + 1 });
     await b.commit();
-    lastPhone = data.phone; mine = await loadMine(); openCust(id);
-    if(auth.currentUser.isAnonymous){
-      askPw = true;
-      extra.push({ from:"s", t:"🔐 اختار كلمة سر (6 أحرف أو أكثر) حتى ترجع لمحادثتك من أي جهاز. اكتبها بالخانة تحت.", ts:0 });
-      chips(["تخطي الحساب"]); redraw(true);
-    }
-  }catch(e){ say("b", "ما كدرت أرسل الطلب (" + (e.code || e.message) + "). تأكد من الإنترنت وحاول مرة ثانية."); chips(["🔄 أعد المحاولة"]); }
-}
-async function loadMine(){
-  var u = auth.currentUser; if(!u) return [];
-  var s = await getDocs(query(collection(db, "orders"), where("ownerUid", "==", u.uid)));
-  return s.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; }).sort(function(a, b){ return b.updatedAt - a.updatedAt; });
-}
-function setChatChips(){
-  var a = ["➕ طلب جديد"]; if(mine.length > 1) a.push("📋 طلباتي");
-  if("Notification" in window && Notification.permission === "default") a.push("🔔 فعّل التنبيهات");
-  a.push(auth.currentUser && auth.currentUser.isAnonymous ? "🔑 دخول" : "🚪 خروج"); chips(a);
-}
-function openCust(id){
-  clearSubs(); myId = id; phase = "chat"; $("bar").style.display = "flex";
-  unsubs.push(onSnapshot(doc(db, "orders", id), function(s){
-    var o = s.data(); if(!o) return;
-    $("hs").textContent = "الشحنة: " + o.status; $("hs").style.display = "block"; $("hsub").textContent = "طلب رقم " + id;
-  }));
-  unsubs.push(onSnapshot(query(collection(db, "orders", id, "messages"), orderBy("ts")), function(s){
-    var prev = curMsgs.length; curMsgs = s.docs.map(function(d){ return d.data(); });
-    if(prev && curMsgs.length > prev){ var lm = curMsgs[curMsgs.length - 1]; if(lm.from === "a" || lm.from === "s") notify("رد جديد على طلبك", lm.t || "📎 صورة"); }
-    redraw();
-  }));
-  if(!askPw) setChatChips();
-}
-async function enterCustomer(){
-  mine = await loadMine();
-  if(mine.length) openCust(mine[0].id); else startBot();
-}
-async function sendCust(t, img){
-  try{
-    var now = Date.now();
-    await addDoc(collection(db, "orders", myId, "messages"), { from:"c", t:t || "", img:img || null, ts:now });
-    await updateDoc(doc(db, "orders", myId), { updatedAt:now, ua:increment(1), last:t || "📎 صورة" });
-  }catch(e){ alert("ما انرسلت الرسالة: " + (e.code || e.message)); }
-}
-async function setPassword(t){
-  if(t.length < 6){ extra.push({ from:"s", t:"كلمة السر لازم 6 أحرف أو أكثر.", ts:0 }); redraw(true); return; }
-  try{
-    await linkWithCredential(auth.currentUser, EmailAuthProvider.credential(emailOf(lastPhone), t));
-    askPw = false; $("in").type = "text";
-    extra.push({ from:"s", t:"✅ تم إنشاء حسابك. للدخول من أي جهاز اضغط «🔑 دخول» وادخل رقم هاتفك وكلمة السر.", ts:0 });
-  }catch(e){
-    askPw = false; $("in").type = "text";
-    extra.push({ from:"s", t: e.code === "auth/email-already-in-use"
-      ? "هذا الرقم عنده حساب سابق. اضغط «🔑 دخول» لتشوف طلباتك القديمة، وهذا الطلب يبقى بهذا الجهاز."
-      : "ما كدرت أنشئ الحساب (" + (e.code || e.message) + ").", ts:0 });
-  }
-  setChatChips(); redraw(true);
-}
-function loginPanel(){
-  clearSubs(); phase = "login"; $("bar").style.display = "none"; $("chips").innerHTML = ""; $("hs").style.display = "none"; $("hsub").textContent = "تسجيل الدخول";
-  var b = $("msgs"); b.innerHTML = "";
-  var p1 = field("رقم هاتفك", "tel"), p2 = field("كلمة السر", "password"), msg = document.createElement("div"); msg.style.color = "#dc2626";
-  var go = gbtn("دخول"), back = gbtn("رجوع", "chip");
-  go.onclick = async function(){
-    try{ await signInWithEmailAndPassword(auth, emailOf(p1.value), p2.value); askPw = false; await enterCustomer(); }
-    catch(e){ msg.textContent = "الرقم أو كلمة السر غلط."; }
-  };
-  back.onclick = function(){ enterCustomer(); };
-  [p1, p2, msg, go, back].forEach(function(x){ b.appendChild(x); });
+    tg("📦 طلب جديد #" + id + "\n\n" + details({ data:data, items:items }) + "\n\n" + location.origin + location.pathname + "#admin");
+    openCust(id);
+  }catch(e){ $("hsub").textContent = "تثبيت طلب جديد"; say("b", "ما كدرت أرسل الطلب (" + (e.code || e.message) + "). تأكد من الإنترنت وحاول مرة ثانية."); chips(["🔄 أعد المحاولة"]); }
 }
 
-function profile(){
-  var u = auth.currentUser; if(!u || u.isAnonymous) return null;
-  var p = (u.displayName || "").split("|");
-  return { name:p[0] || "", phone:p[1] || (u.email || "").slice(1, (u.email || "").indexOf("@")) };
-}
+// ===== التسجيل =====
 function authPanel(tab){
-  clearSubs(); phase = "auth"; $("bar").style.display = "none"; $("chips").innerHTML = ""; $("hs").style.display = "none"; $("hsub").textContent = "تسجيل الدخول";
+  clearSubs(); phase = "auth"; setBack(null); $("bar").style.display = "none"; $("chips").innerHTML = ""; $("hs").style.display = "none"; $("sel").style.display = "none"; $("hsub").textContent = "تسجيل الدخول";
   var b = $("msgs"); b.innerHTML = "";
   var hero = document.createElement("div"); hero.className = "hero";
   var im = new Image(); im.src = $("lg").src; hero.appendChild(im);
@@ -320,7 +447,7 @@ function authPanel(tab){
   });
   b.appendChild(seg);
   var note = document.createElement("div"); note.className = "m sys";
-  note.textContent = tab === "new" ? "سجّل حسابك مرة وحدة حتى تنحفظ طلباتك ومحادثاتك، وترجع لها من أي جهاز، وتوصلك ردودنا." : "ادخل برقم هاتفك وكلمة السر.";
+  note.textContent = tab === "new" ? "سجّل حسابك مرة وحدة حتى تنحفظ استفساراتك وطلباتك، وترجع لها من أي جهاز، وتوصلك ردودنا." : "ادخل برقم هاتفك وكلمة السر.";
   b.appendChild(note);
   function lab(t){ var l = document.createElement("label"); l.className = "fl"; l.textContent = t; return l; }
   var nm = field("مثال: أحمد محمد", "text"), ph = field("07xxxxxxxxx", "tel"), pw = field("6 أحرف أو أكثر", "password");
@@ -339,7 +466,7 @@ function authPanel(tab){
     try{
       if(tab === "new"){ var c = await createUserWithEmailAndPassword(auth, emailOf(p), w); await updateProfile(c.user, { displayName: n + "|" + p }); }
       else await signInWithEmailAndPassword(auth, emailOf(p), w);
-      await enterCustomer();
+      home();
     }catch(e){
       go.disabled = false;
       msg.textContent = e.code === "auth/email-already-in-use" ? "هذا الرقم مسجل من قبل. اضغط «عندي حساب» وادخل."
@@ -352,7 +479,7 @@ function authPanel(tab){
   els.forEach(function(x){ b.appendChild(x); });
 }
 
-var admPrev = null, actx = null;
+// ===== التنبيهات =====
 function beep(){
   try{
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
@@ -367,12 +494,30 @@ function notify(title, body){
     if("Notification" in window && Notification.permission === "granted") new Notification(title, { body:body, icon:"icon-192.png" });
   }catch(e){}
 }
-document.addEventListener("visibilitychange", function(){ if(!document.hidden) document.title = CFG.name; });
-function permChip(){ chips("Notification" in window && Notification.permission === "default" ? ["🔔 فعّل التنبيهات"] : []); }
+document.addEventListener("visibilitychange", function(){
+  if(document.hidden) return;
+  document.title = CFG.name; touch();
+  if(mode === "cust" && phase === "chat") markSeen("orders", myId);
+  if(mode === "cust" && phase === "inq" && auth.currentUser) markSeen("inquiries", auth.currentUser.uid);
+  if(mode === "adm") markAdmSeen();
+});
 function waNotify(){
-  if(!curOrder || !curOrder.data) return;
-  var txt = "أهلاً " + curOrder.data.name + " 👋\nوصلك رد جديد على طلبك رقم " + openId + " من «" + CFG.name + "».\nافتح الموقع لتشوفه:\n" + location.origin + location.pathname;
-  window.open("https://wa.me/" + normPhone(curOrder.data.phone) + "?text=" + encodeURIComponent(txt), "_blank");
+  if(!curInfo) return;
+  var what = openKind === "inq" ? "استفسارك" : "طلبك رقم " + openId;
+  var txt = "أهلاً " + curInfo.name + " 👋\nوصلك رد جديد على " + what + " من «" + CFG.name + "».\nافتح الموقع لتشوفه:\n" + location.origin + location.pathname;
+  window.open("https://wa.me/" + normPhone(curInfo.phone) + "?text=" + encodeURIComponent(txt), "_blank");
+}
+async function deleteOrder(id, col){
+  if(!id || !confirm(col === "inquiries" ? "تحذف هذا الاستفسار نهائياً مع كل رسائله وصوره؟" : "تحذف هذا الطلب نهائياً مع كل رسائله وصوره؟")) return;
+  clearSubs();
+  try{
+    var ms = await getDocs(collection(db, col, id, "messages")), ds = ms.docs;
+    for(var k = 0; k < ds.length; k += 400){
+      var b = writeBatch(db); ds.slice(k, k + 400).forEach(function(d){ b.delete(d.ref); }); await b.commit();
+    }
+    await deleteDoc(doc(db, col, id));
+  }catch(e){ alert("ما انحذف: " + (e.code || e.message)); }
+  admList();
 }
 
 // ===== البحث بالمواقع الصينية =====
@@ -402,29 +547,23 @@ async function srch(site){
 }
 function onChip(x){
   if(x === "🔔 فعّل التنبيهات"){
-    if("Notification" in window) Notification.requestPermission().then(function(){ if(mode === "adm"){ if(openId) chips([]); else permChip(); } else setChatChips(); });
+    if("Notification" in window) Notification.requestPermission().then(refreshChips);
     return;
   }
   if(mode === "adm" && x.indexOf("🔔 نبّه") === 0){ waNotify(); return; }
-  if(askPw && x === "تخطي الحساب"){
-    askPw = false; $("in").type = "text";
-    extra.push({ from:"s", t:"تمام. المحادثة تبقى محفوظة بهذا الجهاز فقط.", ts:0 }); setChatChips(); redraw(true); return;
-  }
+  if(mode === "adm" && QUICK.indexOf(x) >= 0){ $("in").value = x; $("in").focus(); return; }
+  if(x === "🚪 خروج"){ signOut(auth).then(function(){ location.reload(); }); return; }
   if(x === "➕ طلب جديد"){ startBot(); return; }
   if(x === "🔄 أعد المحاولة"){ submit(); return; }
-  if(x === "🔑 دخول" || x === "🔑 عندي حساب"){ loginPanel(); return; }
-  if(x === "🚪 خروج"){ signOut(auth).then(function(){ location.reload(); }); return; }
-  if(x === "📋 طلباتي"){ chips(mine.map(function(o){ return "طلب " + o.id + " • " + o.status; }).concat(["⬅️ رجوع"])); return; }
-  if(phase === "chat" && x.indexOf("طلب ") === 0){ openCust(x.split(" ")[1]); return; }
   if(x === SRCH){ say("b", "اكتب اسم المنتج بخانة الكتابة (بدون ما ترسله)، وبعدها اختار الموقع."); chips(["🔎 Alibaba","🔎 AliExpress","🔎 1688","🔎 Taobao","⬅️ رجوع"]); return; }
   if(x.indexOf("🔎 ") === 0){ srch(x.slice(3)); return; }
-  if(x === "⬅️ رجوع"){ if(phase === "chat") setChatChips(); else chips(defChips()); return; }
+  if(x === "⬅️ رجوع"){ chips(defChips()); return; }
   answer(x);
 }
 
 // ===== لوحة التحكم =====
 function admGate(){
-  clearSubs(); $("bar").style.display = "none"; $("chips").innerHTML = ""; $("bk").style.display = "none"; $("sel").style.display = "none"; $("hsub").textContent = "لوحة التحكم";
+  clearSubs(); setBack(null); $("bar").style.display = "none"; $("chips").innerHTML = ""; $("sel").style.display = "none"; $("hsub").textContent = "لوحة التحكم";
   var b = $("msgs"); b.innerHTML = "";
   var e1 = field("الإيميل", "email"), p = field("كلمة السر", "password"), msg = document.createElement("div"); msg.style.color = "#dc2626";
   var g = gbtn("دخول");
@@ -437,33 +576,101 @@ function admGate(){
   };
   [e1, p, msg, g].forEach(function(x){ b.appendChild(x); });
 }
-function admList(){
-  clearSubs(); openId = null; admPrev = null; $("bk").style.display = "none"; $("sel").style.display = "none"; permChip(); $("bar").style.display = "none"; $("hsub").textContent = "لوحة التحكم";
-  unsubs.push(onSnapshot(query(collection(db, "orders"), orderBy("updatedAt", "desc")), function(s){
-    var tot = 0; s.docs.forEach(function(d){ tot += d.data().ua || 0; });
-    if(admPrev !== null && tot > admPrev) notify("📩 رسالة جديدة", "عندك طلب أو رسالة جديدة"); admPrev = tot;
-    var box = $("msgs"); box.innerHTML = "";
-    if(s.empty){ box.appendChild(bub({ from:"s", t:"ما في طلبات بعد." })); return; }
-    s.docs.forEach(function(d){
-      var o = d.data(), b = document.createElement("button"); b.className = "oc";
-      var h = document.createElement("b"), sm = document.createElement("small");
-      h.textContent = o.name + " • " + o.gov + (o.data && o.data.phone ? " • 📞 " + o.data.phone : ""); sm.textContent = o.status + " — " + String(o.last || "").slice(0, 60);
-      b.appendChild(h); b.appendChild(document.createElement("br")); b.appendChild(sm);
-      if(o.ua){ var dt = document.createElement("span"); dt.className = "dot"; dt.textContent = o.ua; b.appendChild(dt); }
-      b.onclick = function(){ openT(d.id); }; box.appendChild(b);
-    });
-  }));
+function admUnread(list){ var n = 0; list.forEach(function(d){ n += d.data().ua || 0; }); return n; }
+function buildTools(){
+  var t = $("tools"); t.innerHTML = ""; t.style.display = "block"; tabBtns = [];
+  var seg = document.createElement("div"); seg.className = "seg";
+  [["orders", "📦 الطلبات"], ["inq", "💬 الاستفسارات"]].forEach(function(x){
+    var b = document.createElement("button"); b.textContent = x[1];
+    b.onclick = function(){ admTab = x[0]; stSel.style.display = admTab === "orders" ? "" : "none"; admRender(); };
+    seg.appendChild(b); tabBtns.push(b);
+  });
+  var row = document.createElement("div"); row.className = "tl"; row.style.marginTop = "8px";
+  var q = document.createElement("input"); q.placeholder = "🔎 بحث: اسم، رقم هاتف، رقم طلب"; q.value = admQ;
+  q.oninput = function(){ admQ = q.value.trim(); admRender(); };
+  stSel = document.createElement("select");
+  [""].concat(STAT).forEach(function(s){ var o = document.createElement("option"); o.value = s; o.textContent = s || "كل الحالات"; stSel.appendChild(o); });
+  stSel.value = admSt; stSel.style.display = admTab === "orders" ? "" : "none";
+  stSel.onchange = function(){ admSt = stSel.value; admRender(); };
+  row.appendChild(q); row.appendChild(stSel); t.appendChild(seg); t.appendChild(row);
 }
-function openT(id){
-  clearSubs(); openId = id; $("bk").style.display = "block"; $("bar").style.display = "flex"; $("sel").style.display = "block";
-  updateDoc(doc(db, "orders", id), { ua:0 });
-  unsubs.push(onSnapshot(doc(db, "orders", id), function(s){
-    var o = s.data(); if(!o) return; curOrder = o; $("hsub").textContent = o.name + (o.data && o.data.phone ? " • " + o.data.phone : ""); $("sel").value = o.status; redraw();
+function admRender(){
+  if(openId) return;
+  if(ordOk && inqOk){ var tot = admUnread(ordDocs) + admUnread(inqDocs); if(admPrev !== null && tot > admPrev) notify("📩 رسالة جديدة", "عندك طلب أو استفسار أو رسالة جديدة"); admPrev = tot; }
+  tabBtns.forEach(function(b, k){ var u = admUnread(k ? inqDocs : ordDocs); b.textContent = (k ? "💬 الاستفسارات" : "📦 الطلبات") + (u ? " (" + u + ")" : ""); b.className = (k ? "inq" : "orders") === admTab ? "on" : ""; });
+  var box = $("msgs"); box.innerHTML = "";
+  var all = admTab === "orders" ? ordDocs : inqDocs, qq = admQ.toLowerCase();
+  var list = all.filter(function(d){
+    var o = d.data();
+    if(admTab === "orders" && admSt && o.status !== admSt) return false;
+    if(!qq) return true;
+    var hay = (o.name + " " + (admTab === "orders" ? ((o.data && o.data.phone) || "") + " " + d.id : (o.phone || ""))).toLowerCase();
+    return hay.indexOf(qq) >= 0;
+  });
+  if(!list.length){ box.appendChild(bub({ from:"s", t: all.length ? "ما في نتائج." : (admTab === "orders" ? "ما في طلبات بعد." : "ما في استفسارات بعد.") })); return; }
+  list.forEach(function(d){
+    var o = d.data(), b = document.createElement("button"); b.className = "oc";
+    var h = document.createElement("b"), sm = document.createElement("small");
+    var ph = admTab === "orders" ? (o.data && o.data.phone) : o.phone;
+    h.textContent = o.name + (admTab === "orders" ? " • " + o.gov : "") + (ph ? " • 📞 " + ph : "");
+    sm.textContent = (admTab === "orders" ? o.status + (o.total ? " • المتبقي " + (o.total - (o.deposit || 0)) + "$" : "") + " — " : "") + String(o.last || "").slice(0, 60);
+    b.appendChild(h); b.appendChild(document.createElement("br")); b.appendChild(sm);
+    if(o.ua){ var dt = document.createElement("span"); dt.className = "dot"; dt.textContent = o.ua; b.appendChild(dt); }
+    b.onclick = function(){ openT(d.id, admTab); }; box.appendChild(b);
+  });
+}
+function admList(){
+  clearSubs(); openId = null; admPrev = null; ordOk = false; inqOk = false; setBack(null); $("sel").style.display = "none"; $("bar").style.display = "none"; $("hs").style.display = "none"; $("hsub").textContent = "لوحة التحكم"; permChip(); buildTools();
+  unsubs.push(onSnapshot(query(collection(db, "orders"), orderBy("updatedAt", "desc")), function(s){ ordDocs = s.docs; ordOk = true; admRender(); }, function(){ ordOk = true; }));
+  unsubs.push(onSnapshot(query(collection(db, "inquiries"), orderBy("updatedAt", "desc")), function(s){ inqDocs = s.docs; inqOk = true; admRender(); }, function(){ inqOk = true; }));
+}
+function buildFin(){
+  var t = $("tools"); t.innerHTML = ""; t.style.display = "block";
+  var row = document.createElement("div"); row.className = "tl";
+  function inp(ph, type){ var e = document.createElement("input"); e.placeholder = ph; e.type = type; if(type === "number") e.inputMode = "decimal"; return e; }
+  finEls = { total: inp("المبلغ الكلي $", "number"), dep: inp("العربون $", "number"), trk: inp("رقم التتبع", "text") };
+  var sv = gbtn("حفظ"); sv.style.padding = "9px 16px"; sv.onclick = saveFin;
+  [finEls.total, finEls.dep, finEls.trk, sv].forEach(function(x){ row.appendChild(x); }); t.appendChild(row);
+  var rem = document.createElement("div"); rem.className = "fin"; rem.style.marginTop = "6px"; t.appendChild(rem); finEls.rem = rem;
+  finEls.upd = function(){ var tt = parseFloat(finEls.total.value) || 0, dd = parseFloat(finEls.dep.value) || 0; rem.textContent = tt ? "المتبقي: " + (tt - dd) + "$" : ""; };
+  finEls.total.oninput = finEls.upd; finEls.dep.oninput = finEls.upd;
+}
+function fillFin(o){
+  if(!finEls) return;
+  var ae = document.activeElement;
+  if(ae !== finEls.total && ae !== finEls.dep && ae !== finEls.trk){ finEls.total.value = o.total || ""; finEls.dep.value = o.deposit || ""; finEls.trk.value = o.tracking || ""; }
+  finEls.upd();
+}
+async function saveFin(){
+  if(!openId || openKind !== "orders" || !finEls) return;
+  var tot = parseFloat(finEls.total.value) || 0, dep = parseFloat(finEls.dep.value) || 0, trk = finEls.trk.value.trim(), now = Date.now(), o = curOrder || {}, parts = [];
+  if(tot !== (o.total || 0) || dep !== (o.deposit || 0)) parts.push("💰 المبلغ الكلي: " + tot + "$ | العربون: " + dep + "$ | المتبقي: " + (tot - dep) + "$");
+  if(trk && trk !== (o.tracking || "")) parts.push("🔎 رقم التتبع: " + trk);
+  try{
+    var upd = { total:tot, deposit:dep, tracking:trk, updatedAt:now }; if(parts.length) upd.last = parts[0];
+    await updateDoc(doc(db, "orders", openId), upd);
+    if(parts.length) await addDoc(collection(db, "orders", openId, "messages"), { from:"s", t:parts.join("\n"), ts:now });
+    finEls.rem.textContent = "✅ انحفظ" + (tot ? " • المتبقي: " + (tot - dep) + "$" : "");
+  }catch(e){ alert("ما انحفظ: " + (e.code || e.message)); }
+}
+function openT(id, kind){
+  clearSubs(); openId = id; openKind = kind; openCol = kind === "inq" ? "inquiries" : "orders"; var userSub = false;
+  setBack(admList); $("bar").style.display = "flex"; $("sel").style.display = kind === "inq" ? "none" : "block"; threadChips();
+  if(kind !== "inq") buildFin();
+  updateDoc(doc(db, openCol, id), { ua:0 });
+  unsubs.push(onSnapshot(doc(db, openCol, id), function(s){
+    var o = s.data(); if(!o) return;
+    curOrder = kind === "inq" ? null : o; curInfo = kind === "inq" ? { name:o.name, phone:o.phone } : { name:o.data.name, phone:o.data.phone };
+    $("hsub").textContent = curInfo.name + " • " + curInfo.phone; if(kind !== "inq"){ $("sel").value = o.status; fillFin(o); }
+    seenTs = o.custSeen || 0; knownAdmSeen = o.admSeen || 0;
+    if(!userSub){ userSub = true; var uid = kind === "inq" ? id : o.ownerUid;
+      unsubs.push(onSnapshot(doc(db, "users", uid), function(us){ lastSeenAt = (us.data() || {}).lastSeen || 0; redraw(); }, function(){})); }
+    redraw();
   }));
-  unsubs.push(onSnapshot(query(collection(db, "orders", id, "messages"), orderBy("ts")), function(s){
+  unsubs.push(onSnapshot(query(collection(db, openCol, id, "messages"), orderBy("ts")), function(s){
     var prev = curMsgs.length; curMsgs = s.docs.map(function(d){ return d.data(); });
     if(prev && curMsgs.length > prev && curMsgs[curMsgs.length - 1].from === "c") notify("رسالة جديدة من الزبون", curMsgs[curMsgs.length - 1].t || "📎 صورة");
-    redraw();
+    redraw(); markAdmSeen();
   }));
 }
 
@@ -472,16 +679,15 @@ async function route(t, img){
   if(mode === "adm"){
     if(!openId) return; var now = Date.now();
     try{
-      await addDoc(collection(db, "orders", openId, "messages"), { from:"a", t:t || "", img:img || null, ts:now });
-      await updateDoc(doc(db, "orders", openId), { updatedAt:now, last:t || "📎 صورة" });
-      chips(["🔔 نبّه الزبون بواتساب"]);
+      await addDoc(collection(db, openCol, openId, "messages"), { from:"a", t:t || "", img:img || null, ts:now });
+      await updateDoc(doc(db, openCol, openId), { updatedAt:now, last:t || "📎 صورة" });
+      threadChips();
     }catch(e){ alert("ما انرسلت: " + (e.code || e.message)); }
     return;
   }
   if(phase === "bot"){ answer(t, img); return; }
-  if(phase !== "chat") return;
-  if(askPw && t && !img){ await setPassword(t); return; }
-  await sendCust(t, img);
+  if(phase === "inq"){ await sendInq(t, img); return; }
+  if(phase === "chat"){ await sendCust(t, img); }
 }
 $("snd").onclick = function(){ var t = $("in").value.trim(); if(!t) return; $("in").value = ""; route(t, null); };
 $("in").addEventListener("keydown", function(e){ if(e.key === "Enter"){ e.preventDefault(); $("snd").click(); } });
@@ -490,18 +696,20 @@ $("file").onchange = async function(e){
   var f = e.target.files && e.target.files[0]; e.target.value = ""; if(!f) return;
   var d = await compress(f); if(d) route("", d);
 };
-$("bk").onclick = admList;
+$("bk").onclick = function(){ if(backFn) backFn(); };
 $("sel").onchange = async function(){
-  if(!openId) return; var now = Date.now(), st = $("sel").value;
+  if(!openId || openKind !== "orders") return; var now = Date.now(), st = $("sel").value;
   try{
     await updateDoc(doc(db, "orders", openId), { status:st, updatedAt:now, last:"📦 " + st });
     await addDoc(collection(db, "orders", openId, "messages"), { from:"s", t:"📦 حالة شحنتك صارت: " + st, ts:now });
-    chips(["🔔 نبّه الزبون بواتساب"]);
+    threadChips();
   }catch(e){ alert("ما انحفظت الحالة: " + (e.code || e.message)); }
 };
 STAT.forEach(function(s){ var o = document.createElement("option"); o.textContent = s; $("sel").appendChild(o); });
 $("hn").textContent = CFG.name; document.title = CFG.name; $("demo").style.display = "none";
 window.addEventListener("hashchange", function(){ location.reload(); });
+setInterval(touch, 60000);
+setInterval(function(){ if(mode === "adm" && openId) redraw(); }, 30000);
 
 (async function boot(){
   try{
@@ -514,7 +722,7 @@ window.addEventListener("hashchange", function(){ location.reload(); });
     }
     var cu = auth.currentUser;
     if(cu && cu.isAnonymous){ await signOut(auth); cu = null; }
-    if(cu) await enterCustomer(); else authPanel("new");
+    if(cu) home(); else authPanel("new");
   }catch(e){
     $("msgs").innerHTML = ""; $("msgs").appendChild(bub({ from:"s", t:"تعذر الاتصال بالخادم (" + (e.code || e.message) + "). حدّث الصفحة وحاول مرة ثانية." }));
   }
